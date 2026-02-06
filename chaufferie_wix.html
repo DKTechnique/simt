@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Chaufferie 3D - DKTECHNIQUE</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { 
+    width: 100%; 
+    height: 100%; 
+    overflow: hidden; 
+    background: linear-gradient(135deg, #0f1724 0%, #1a2a3a 50%, #0d1520 100%);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    touch-action: none;
+  }
+  
+  canvas { display: block; width: 100%; height: 100%; }
+  
+  /* Header responsive */
+  #header {
+    position: fixed;
+    top: 12px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 25, 40, 0.9);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(100, 160, 255, 0.15);
+    border-radius: 10px;
+    padding: 10px 20px;
+    color: #e0e8f5;
+    font-size: clamp(12px, 3.5vw, 15px);
+    font-weight: 500;
+    z-index: 20;
+    text-align: center;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  #header span { color: #5a9cff; font-weight: 700; }
+  
+  /* Contrôles adaptatifs mobile/desktop */
+  #controls-panel {
+    position: fixed;
+    bottom: 12px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 25, 40, 0.9);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(100, 160, 255, 0.12);
+    border-radius: 12px;
+    padding: 8px 12px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    z-index: 20;
+    max-width: 95vw;
+  }
+  
+  .ctrl-btn {
+    background: rgba(50, 80, 140, 0.35);
+    border: 1px solid rgba(100, 160, 255, 0.2);
+    border-radius: 8px;
+    color: #b8d0ff;
+    padding: 10px 14px;
+    font-size: clamp(11px, 2.8vw, 13px);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-family: inherit;
+    font-weight: 500;
+    min-height: 44px; /* Touch-friendly */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ctrl-btn:hover, .ctrl-btn:active {
+    background: rgba(70, 110, 180, 0.5);
+    border-color: rgba(120, 180, 255, 0.4);
+    color: #fff;
+  }
+  .ctrl-btn.active {
+    background: rgba(80, 140, 220, 0.5);
+    border-color: rgba(100, 180, 255, 0.5);
+    color: #fff;
+  }
+  
+  /* Info tactile */
+  #info-tip {
+    position: fixed;
+    bottom: 75px; left: 50%;
+    transform: translateX(-50%);
+    color: rgba(160, 190, 255, 0.6);
+    font-size: clamp(10px, 2.5vw, 12px);
+    z-index: 20;
+    pointer-events: none;
+    text-align: center;
+    transition: opacity 0.6s;
+    padding: 0 10px;
+  }
+  
+  /* Loading */
+  #loading {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: linear-gradient(135deg, #0f1724 0%, #1a2a3a 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    z-index: 100;
+    transition: opacity 0.6s;
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  
+  .spinner {
+    width: 40px; height: 40px;
+    border: 3px solid rgba(90, 156, 255, 0.15);
+    border-top: 3px solid #5a9cff;
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  
+  #loading-text { color: #7a9cc8; font-size: 13px; }
+  
+  /* Mobile: layout vertical des boutons */
+  @media (max-width: 480px) {
+    #controls-panel {
+      padding: 10px;
+      gap: 8px;
+      bottom: 8px;
+    }
+    .ctrl-btn {
+      padding: 12px 10px;
+      font-size: 11px;
+      flex: 1 1 auto;
+      min-width: 70px;
+    }
+    #header {
+      padding: 8px 14px;
+      top: 8px;
+    }
+    #info-tip {
+      bottom: 85px;
+    }
+  }
+  
+  /* Très petit écran */
+  @media (max-width: 360px) {
+    .ctrl-btn {
+      padding: 10px 6px;
+      font-size: 10px;
+      min-width: 55px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <div id="loading-text">Chargement 3D...</div>
+</div>
+
+<div id="header">
+  <span>DKTECHNIQUE</span> — Chaufferie Industrielle
+</div>
+
+<div id="info-tip"></div>
+
+<div id="controls-panel">
+  <button class="ctrl-btn" onclick="setCameraView('front')">Face</button>
+  <button class="ctrl-btn" onclick="setCameraView('top')">Dessus</button>
+  <button class="ctrl-btn" onclick="setCameraView('side')">Côté</button>
+  <button class="ctrl-btn" onclick="setCameraView('perspective')">3D</button>
+  <button class="ctrl-btn" onclick="toggleAutoRotate()" id="btn-rotate">Rotation</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ============================================================
+// DÉTECTION MOBILE
+// ============================================================
+const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) 
+                 || window.innerWidth < 768;
+
+// Astuce tactile
+document.getElementById('info-tip').textContent = isMobile 
+  ? '👆 Glisser : tourner · Pincer : zoom' 
+  : '🖱 Clic : orbiter · Molette : zoom · Clic droit : pan';
+
+// ============================================================
+// SCENE SETUP
+// ============================================================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1724);
+scene.fog = new THREE.FogExp2(0x0f1724, 0.015);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(8, 5, -4);
+
+const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
+renderer.shadowMap.enabled = !isMobile;
+if (!isMobile) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.body.appendChild(renderer.domElement);
+
+// ============================================================
+// CONTRÔLES TACTILE ET SOURIS
+// ============================================================
+let isMouseDown = false, isRightMouseDown = false;
+let mouseX = 0, mouseY = 0;
+let targetRotX = 0.5, targetRotY = -0.6;
+let currentRotX = 0.5, currentRotY = -0.6;
+let targetDistance = 12, currentDistance = 12;
+let panX = 4, panY = 1.5, panZ = 2;
+let targetPanX = 4, targetPanY = 1.5, targetPanZ = 2;
+let autoRotate = true; // Auto-rotation par défaut
+
+// Souris
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (e.button === 0) isMouseDown = true;
+  if (e.button === 2) isRightMouseDown = true;
+  mouseX = e.clientX; mouseY = e.clientY;
+  autoRotate = false;
+  document.getElementById('btn-rotate').classList.remove('active');
+});
+
+renderer.domElement.addEventListener('mousemove', (e) => {
+  const dx = e.clientX - mouseX, dy = e.clientY - mouseY;
+  if (isMouseDown) {
+    targetRotY -= dx * 0.005;
+    targetRotX -= dy * 0.005;
+    targetRotX = Math.max(-1.2, Math.min(1.2, targetRotX));
+  }
+  if (isRightMouseDown) {
+    const ps = currentDistance * 0.002;
+    targetPanX -= dx * ps * Math.cos(currentRotY);
+    targetPanZ -= dx * ps * Math.sin(currentRotY);
+    targetPanY += dy * ps;
+  }
+  mouseX = e.clientX; mouseY = e.clientY;
+});
+
+window.addEventListener('mouseup', () => { isMouseDown = false; isRightMouseDown = false; });
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  targetDistance += e.deltaY * 0.01;
+  targetDistance = Math.max(3, Math.min(25, targetDistance));
+}, { passive: false });
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Tactile
+let touchStartDist = 0, lastTouchCount = 0;
+renderer.domElement.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  autoRotate = false;
+  document.getElementById('btn-rotate').classList.remove('active');
+  
+  if (e.touches.length === 1) {
+    isMouseDown = true;
+    mouseX = e.touches[0].clientX;
+    mouseY = e.touches[0].clientY;
+  } else if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    touchStartDist = Math.sqrt(dx * dx + dy * dy);
+  }
+  lastTouchCount = e.touches.length;
+}, { passive: false });
+
+renderer.domElement.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (e.touches.length === 1 && isMouseDown) {
+    const dx = e.touches[0].clientX - mouseX;
+    const dy = e.touches[0].clientY - mouseY;
+    targetRotY -= dx * 0.006;
+    targetRotX -= dy * 0.006;
+    targetRotX = Math.max(-1.2, Math.min(1.2, targetRotX));
+    mouseX = e.touches[0].clientX;
+    mouseY = e.touches[0].clientY;
+  } else if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    targetDistance -= (dist - touchStartDist) * 0.04;
+    targetDistance = Math.max(3, Math.min(25, targetDistance));
+    touchStartDist = dist;
+  }
+}, { passive: false });
+
+renderer.domElement.addEventListener('touchend', () => { isMouseDown = false; });
+
+// ============================================================
+// MATÉRIAUX (optimisés)
+// ============================================================
+const materials = {
+  boiler: new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.8, roughness: 0.25 }),
+  darkMetal: new THREE.MeshStandardMaterial({ color: 0x3a3a42, metalness: 0.65, roughness: 0.45 }),
+  pipe: new THREE.MeshStandardMaterial({ color: 0x9ca0aa, metalness: 0.75, roughness: 0.3 }),
+  concrete: new THREE.MeshStandardMaterial({ color: 0x888880, metalness: 0.0, roughness: 0.85 }),
+  floor: new THREE.MeshStandardMaterial({ color: 0xc0c0b8, metalness: 0.05, roughness: 0.6 }),
+  gauge: new THREE.MeshStandardMaterial({ color: 0xe8e0d0, metalness: 0.1, roughness: 0.5 }),
+  panel: new THREE.MeshStandardMaterial({ color: 0x909088, metalness: 0.3, roughness: 0.5 }),
+  red: new THREE.MeshStandardMaterial({ color: 0xb82020, metalness: 0.3, roughness: 0.5 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xc0a040, metalness: 0.85, roughness: 0.25 }),
+  gasYellow: new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.6, roughness: 0.35 }),
+};
+
+const allMeshes = [];
+const segmentsLow = isMobile ? 16 : 32;
+const segmentsPipe = isMobile ? 8 : 12;
+
+function addMesh(geometry, material, castShadow = true) {
+  const mesh = new THREE.Mesh(geometry, material);
+  if (!isMobile) { mesh.castShadow = castShadow; mesh.receiveShadow = true; }
+  scene.add(mesh);
+  allMeshes.push(mesh);
+  return mesh;
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+function createCylinder(x, y, z, radius, length, rotAxis, material) {
+  const geo = new THREE.CylinderGeometry(radius, radius, length, segmentsLow);
+  const mesh = addMesh(geo, material);
+  if (rotAxis === 'x') { mesh.rotation.z = -Math.PI / 2; mesh.position.set(x + length / 2, y, z); }
+  else if (rotAxis === 'z') { mesh.rotation.x = Math.PI / 2; mesh.position.set(x, y, z + length / 2); }
+  else { mesh.position.set(x, y + length / 2, z); }
+  return mesh;
+}
+
+function createBox(x, y, z, w, h, d, material) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mesh = addMesh(geo, material);
+  mesh.position.set(x + w/2, y + h/2, z + d/2);
+  return mesh;
+}
+
+function createPipe(x1, y1, z1, x2, y2, z2, radius, material) {
+  const dx = x2-x1, dy = y2-y1, dz = z2-z1;
+  const len = Math.sqrt(dx*dx + dy*dy + dz*dz);
+  if (len < 0.001) return;
+  const geo = new THREE.CylinderGeometry(radius, radius, len, segmentsPipe);
+  const mesh = addMesh(geo, material);
+  mesh.position.set((x1+x2)/2, (y1+y2)/2, (z1+z2)/2);
+  mesh.lookAt(x2, y2, z2);
+  mesh.rotateX(Math.PI / 2);
+  return mesh;
+}
+
+function createGauge(x, y, z) {
+  createPipe(x, y, z, x, y, z - 0.18, 0.015, materials.brass);
+  const housing = new THREE.CylinderGeometry(0.09, 0.09, 0.03, 12);
+  const hMesh = addMesh(housing, materials.darkMetal);
+  hMesh.rotation.x = Math.PI / 2;
+  hMesh.position.set(x, y, z - 0.19);
+  const face = new THREE.CircleGeometry(0.08, 12);
+  const fMesh = addMesh(face, materials.gauge, false);
+  fMesh.position.set(x, y, z - 0.205);
+}
+
+// ============================================================
+// CONSTRUCTION SCÈNE (SANS MURS)
+// ============================================================
+function buildScene() {
+  // Sol avec grille
+  createBox(-2, -0.1, -3, 14, 0.1, 10, materials.floor);
+  
+  // Grille sol (simplifié sur mobile)
+  const gridStep = isMobile ? 1 : 0.5;
+  for (let i = 0; i < 14/gridStep; i++) {
+    const geo = new THREE.BoxGeometry(0.02, 0.005, 10);
+    const m = addMesh(geo, materials.darkMetal, false);
+    m.position.set(-2 + i * gridStep, 0.001, 2);
+  }
+  for (let i = 0; i < 10/gridStep; i++) {
+    const geo = new THREE.BoxGeometry(14, 0.005, 0.02);
+    const m = addMesh(geo, materials.darkMetal, false);
+    m.position.set(5, 0.001, -3 + i * gridStep);
+  }
+
+  // ============================================================
+  // CHAUDIÈRE 1
+  // ============================================================
+  const b1x = 0.5, b1y = 1.2, b1z = 1.5, b1r = 0.9, b1l = 3.5;
+  
+  // Base béton
+  createBox(b1x - 0.3, 0, b1z - 1.1, b1l + 0.6, 0.25, 2.2, materials.concrete);
+  
+  // Supports
+  createBox(b1x + 0.2, 0.25, b1z - 1.0, 0.15, 0.55, 2.0, materials.darkMetal);
+  createBox(b1x + b1l - 0.4, 0.25, b1z - 1.0, 0.15, 0.55, 2.0, materials.darkMetal);
+  
+  // Corps
+  createCylinder(b1x, b1y, b1z, b1r, b1l, 'x', materials.boiler);
+  
+  // Face avant
+  const frontDisc1 = new THREE.CircleGeometry(0.55, 20);
+  const fd1 = addMesh(frontDisc1, materials.darkMetal);
+  fd1.rotation.y = -Math.PI / 2;
+  fd1.position.set(b1x - 0.01, b1y, b1z);
+  
+  const burnerHole = new THREE.CircleGeometry(0.3, 16);
+  const bh1 = addMesh(burnerHole, materials.red);
+  bh1.rotation.y = -Math.PI / 2;
+  bh1.position.set(b1x - 0.02, b1y, b1z);
+  
+  // Bride arrière
+  createCylinder(b1x + b1l, b1y, b1z, b1r + 0.05, 0.08, 'x', materials.darkMetal);
+  
+  // Plaque
+  createBox(b1x + 1.0, b1y + b1r - 0.05, b1z - 0.15, 0.30, 0.02, 0.20, materials.gauge);
+  
+  // Brûleur
+  createCylinder(b1x - 0.6, b1y - 0.1, b1z, 0.18, 0.6, 'x', materials.darkMetal);
+  createPipe(b1x - 0.4, b1y + 0.2, b1z, b1x - 0.4, b1y + 0.6, b1z, 0.03, materials.pipe);
+  
+  // Tuyauterie
+  const pipeR = 0.06, topH = b1y + b1r + 1.2;
+  for (const sx of [b1x + 0.8, b1x + 1.8, b1x + 2.8]) {
+    createPipe(sx, b1y + b1r, b1z, sx, topH, b1z, pipeR, materials.pipe);
+    createGauge(sx, b1y + b1r + 0.7, b1z);
+  }
+  createPipe(b1x + 0.3, topH, b1z, b1x + b1l - 0.2, topH, b1z, pipeR * 1.3, materials.pipe);
+  createPipe(b1x + 1.5, topH, b1z, b1x + 1.5, topH + 1.5, b1z, pipeR * 1.5, materials.pipe);
+  createPipe(b1x + 0.3, b1y - b1r + 0.1, b1z - b1r, b1x + 0.3, b1y - b1r + 0.1, b1z - b1r - 0.4, 0.04, materials.brass);
+
+  // ============================================================
+  // CHAUDIÈRE 2
+  // ============================================================
+  const b2x = 5.5, b2y = 1.2, b2z = 4.0, b2r = 0.85, b2l = 3.2;
+  
+  createBox(b2x - 0.3, 0, b2z - 1.05, b2l + 0.6, 0.25, 2.1, materials.concrete);
+  createBox(b2x + 0.2, 0.25, b2z - 0.95, 0.15, 0.55, 1.9, materials.darkMetal);
+  createBox(b2x + b2l - 0.4, 0.25, b2z - 0.95, 0.15, 0.55, 1.9, materials.darkMetal);
+  
+  createCylinder(b2x, b2y, b2z, b2r, b2l, 'x', materials.boiler);
+  
+  const frontDisc2 = new THREE.CircleGeometry(0.50, 20);
+  const fd2 = addMesh(frontDisc2, materials.darkMetal);
+  fd2.rotation.y = -Math.PI / 2;
+  fd2.position.set(b2x - 0.01, b2y, b2z);
+  
+  const bh2 = new THREE.CircleGeometry(0.28, 16);
+  const bh2m = addMesh(bh2, materials.red);
+  bh2m.rotation.y = -Math.PI / 2;
+  bh2m.position.set(b2x - 0.02, b2y, b2z);
+  
+  createCylinder(b2x + b2l, b2y, b2z, b2r + 0.05, 0.08, 'x', materials.darkMetal);
+  createCylinder(b2x - 0.55, b2y - 0.1, b2z, 0.17, 0.55, 'x', materials.darkMetal);
+  
+  const topH2 = b2y + b2r + 1.1;
+  for (const offset of [0.7, 1.6, 2.5]) {
+    const sx = b2x + offset;
+    createPipe(sx, b2y + b2r, b2z, sx, topH2, b2z, pipeR, materials.pipe);
+    createGauge(sx, b2y + b2r + 0.65, b2z);
+  }
+  createPipe(b2x + 0.3, topH2, b2z, b2x + b2l - 0.2, topH2, b2z, pipeR * 1.3, materials.pipe);
+  createPipe(b2x + 1.5, topH2, b2z, b2x + 1.5, topH2 + 1.5, b2z, pipeR * 1.5, materials.pipe);
+
+  // ============================================================
+  // ARMOIRES ÉLECTRIQUES
+  // ============================================================
+  createBox(-1.5, 0, 1.0, 0.6, 1.8, 0.5, materials.panel);
+  createBox(-1.51, 0.2, 1.05, 0.02, 1.4, 0.4, materials.darkMetal);
+  createBox(-1.53, 1.4, 1.15, 0.03, 0.05, 0.05, materials.red);
+  createBox(-1.53, 1.4, 1.25, 0.03, 0.05, 0.05, materials.red);
+  
+  createBox(10.5, 0, 4.5, 0.6, 1.8, 0.5, materials.panel);
+  createBox(10.49, 0.2, 4.55, 0.02, 1.4, 0.4, materials.darkMetal);
+  createBox(10.47, 1.4, 4.65, 0.03, 0.05, 0.05, materials.red);
+  createBox(10.47, 1.4, 4.75, 0.03, 0.05, 0.05, materials.red);
+
+  // ============================================================
+  // TUYAUTERIE HAUTE
+  // ============================================================
+  const pH = 3.8;
+  createPipe(0, pH, 6.2, 10, pH, 6.2, 0.10, materials.pipe);
+  createPipe(2.0, topH + 1.5, b1z, 2.0, pH, b1z, 0.08, materials.pipe);
+  createPipe(2.0, pH, b1z, 2.0, pH, 6.2, 0.08, materials.pipe);
+  createPipe(7.0, topH2 + 1.5, b2z, 7.0, pH, b2z, 0.08, materials.pipe);
+  createPipe(7.0, pH, b2z, 7.0, pH, 6.2, 0.08, materials.pipe);
+  createPipe(0, pH - 0.4, 6.5, 10, pH - 0.4, 6.5, 0.05, materials.pipe);
+  createPipe(0, pH - 0.8, 6.0, 10, pH - 0.8, 6.0, 0.04, materials.gasYellow);
+
+  // ============================================================
+  // COLONNES (légères)
+  // ============================================================
+  for (const zp of [0, 6.5]) {
+    for (const xp of [0, 5, 10]) {
+      createBox(xp - 0.06, 0, zp - 0.06, 0.12, 4.5, 0.12, materials.darkMetal);
+    }
+  }
+}
+
+// ============================================================
+// ÉCLAIRAGE
+// ============================================================
+function setupLights() {
+  scene.add(new THREE.AmbientLight(0x404060, 0.6));
+  scene.add(new THREE.HemisphereLight(0x8899cc, 0x444422, 0.5));
+  
+  const dir = new THREE.DirectionalLight(0xffeedd, 1.0);
+  dir.position.set(8, 10, -5);
+  if (!isMobile) {
+    dir.castShadow = true;
+    dir.shadow.mapSize.width = 1024;
+    dir.shadow.mapSize.height = 1024;
+    dir.shadow.camera.near = 0.5;
+    dir.shadow.camera.far = 30;
+    dir.shadow.camera.left = -10;
+    dir.shadow.camera.right = 15;
+    dir.shadow.camera.top = 10;
+    dir.shadow.camera.bottom = -5;
+  }
+  scene.add(dir);
+  
+  const fill = new THREE.DirectionalLight(0x8899bb, 0.35);
+  fill.position.set(-5, 6, 3);
+  scene.add(fill);
+}
+
+// ============================================================
+// CAMÉRA
+// ============================================================
+function setCameraView(view) {
+  autoRotate = false;
+  document.getElementById('btn-rotate').classList.remove('active');
+  switch(view) {
+    case 'front':
+      targetRotX = 0.3; targetRotY = 0; targetDistance = 10;
+      targetPanX = 4; targetPanY = 1.5; targetPanZ = 2;
+      break;
+    case 'top':
+      targetRotX = 1.2; targetRotY = 0; targetDistance = 14;
+      targetPanX = 5; targetPanY = 0; targetPanZ = 3;
+      break;
+    case 'side':
+      targetRotX = 0.3; targetRotY = Math.PI / 2; targetDistance = 10;
+      targetPanX = 4; targetPanY = 1.5; targetPanZ = 2;
+      break;
+    case 'perspective':
+      targetRotX = 0.5; targetRotY = -0.6; targetDistance = 12;
+      targetPanX = 4; targetPanY = 1.5; targetPanZ = 2;
+      break;
+  }
+}
+
+function toggleAutoRotate() {
+  autoRotate = !autoRotate;
+  document.getElementById('btn-rotate').classList.toggle('active');
+}
+
+// ============================================================
+// ANIMATION
+// ============================================================
+function animate() {
+  requestAnimationFrame(animate);
+  
+  if (autoRotate) targetRotY -= 0.003;
+  
+  const smoothing = isMobile ? 0.06 : 0.08;
+  currentRotX += (targetRotX - currentRotX) * smoothing;
+  currentRotY += (targetRotY - currentRotY) * smoothing;
+  currentDistance += (targetDistance - currentDistance) * smoothing;
+  panX += (targetPanX - panX) * smoothing;
+  panY += (targetPanY - panY) * smoothing;
+  panZ += (targetPanZ - panZ) * smoothing;
+  
+  camera.position.x = panX + currentDistance * Math.cos(currentRotX) * Math.sin(currentRotY);
+  camera.position.y = panY + currentDistance * Math.sin(currentRotX);
+  camera.position.z = panZ + currentDistance * Math.cos(currentRotX) * Math.cos(currentRotY);
+  camera.lookAt(panX, panY, panZ);
+  
+  renderer.render(scene, camera);
+}
+
+// ============================================================
+// RESIZE
+// ============================================================
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ============================================================
+// INIT
+// ============================================================
+buildScene();
+setupLights();
+
+// Auto-rotation active par défaut
+document.getElementById('btn-rotate').classList.add('active');
+
+setTimeout(() => document.getElementById('loading').classList.add('hidden'), 600);
+setTimeout(() => document.getElementById('info-tip').style.opacity = '0', 5000);
+
+animate();
+</script>
+</body>
+</html>
